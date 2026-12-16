@@ -30,7 +30,21 @@ php -r '
     file_put_contents("composer.json", json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL);
 ' "$module_dir" "$package" "$version"
 
-composer require "$package:$version" --with-all-dependencies --no-progress
+# A new major version of a module the published skeleton already requires cannot satisfy its
+# constraint (^2.4 against 3.0.0) until a skeleton release follows. The checkout is then
+# required under an alias inside the major the skeleton holds: the code under test is still
+# installed and checked against the published core.
+published=$(composer show "$package" --format=json 2>/dev/null | php -r '
+    $show = json_decode(stream_get_contents(STDIN), true);
+    echo ltrim((string) ($show["versions"][0] ?? ""), "v");
+' || true)
+requirement="$package:$version"
+if [ -n "$published" ] && [ "${version%%.*}" -gt "${published%%.*}" ]; then
+    requirement="$package:$version as ${published%%.*}.999.999"
+    echo "::notice::$package $version is a new major version; the published skeleton holds $published, so it is required as ${published%%.*}.999.999 until the skeleton requires ^${version%%.*}"
+fi
+
+composer require "$requirement" --with-all-dependencies --no-progress
 composer show 'thelia/*'
 
 installed="vendor/thelia/modules/$code"
