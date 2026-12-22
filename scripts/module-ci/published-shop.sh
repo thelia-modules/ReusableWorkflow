@@ -15,7 +15,15 @@ version=$(module_version "$module_dir")
 code=$(module_code "$module_dir")
 echo "module $code, package $package, version $version"
 
-composer create-project thelia/thelia-project "$shop_dir" --no-progress
+# When the published shop itself no longer resolves (a security advisory blocks a dependency of a
+# bundled module), the release that repairs it could never turn green: the project is then created
+# without its packages, and they are resolved below with the checkout in place. Any other cause
+# still fails there.
+if ! composer create-project thelia/thelia-project "$shop_dir" --no-progress; then
+    echo "::warning::the published shop does not install without $package $version; resolving it again with this checkout in place"
+    rm -rf "$shop_dir"
+    composer create-project thelia/thelia-project "$shop_dir" --no-progress --no-install
+fi
 cd "$shop_dir"
 
 # The checkout comes first among the repositories, under the version of its module.xml: Composer
